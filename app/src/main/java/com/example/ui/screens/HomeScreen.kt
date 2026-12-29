@@ -89,6 +89,7 @@ fun HomeScreen(
     onLogout: () -> Unit,
     onCopyChip: (BubbleChip) -> Unit,
     onNavigateToSettings: () -> Unit,
+    onOpenRedmiSetup: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -123,6 +124,62 @@ fun HomeScreen(
                     },
                     onOpenBotSettings = onNavigateToSettings
                 )
+            }
+
+            if (!permissions.accessibilityReady) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.WarningAmber,
+                                contentDescription = "Accessibility warning",
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (permissions.accessibilityEnabled) {
+                                        "Accessibility disconnected"
+                                    } else {
+                                        "Accessibility is off"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = if (permissions.accessibilityEnabled) {
+                                        "MIUI paused the service. Auto-paste won't run until reconnected."
+                                    } else {
+                                        "Turn on Accessibility so bot replies auto-paste automatically."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.88f)
+                                )
+                            }
+                            Button(
+                                onClick = onOpenRedmiSetup,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                ),
+                                modifier = Modifier.testTag("home_accessibility_fix_button")
+                            ) {
+                                Text("Fix")
+                            }
+                        }
+                    }
+                }
             }
 
             item {
@@ -195,10 +252,21 @@ fun HomeScreen(
                     PermissionRow(
                         icon = Icons.Default.Accessibility,
                         title = "Accessibility auto-paste",
-                        description = "Detects empty matching fields and pastes captured values once. Never overwrites typing.",
-                        granted = permissions.accessibilityEnabled,
+                        description = if (permissions.accessibilityEnabled && !permissions.accessibilityConnected) {
+                            "Enabled in Settings, but disconnected by MIUI. Tap Fix to open Redmi setup."
+                        } else {
+                            "Detects empty matching fields and pastes captured values once. Never overwrites typing."
+                        },
+                        granted = permissions.accessibilityReady,
                         buttonTag = "permission_accessibility_button",
-                        onGrant = { context.startActivity(PermissionHelper.accessibilitySettingsIntent()) }
+                        actionLabel = if (permissions.accessibilityEnabled && !permissions.accessibilityConnected) "Fix" else "Enable",
+                        onGrant = {
+                            if (permissions.accessibilityEnabled && !permissions.accessibilityConnected) {
+                                onOpenRedmiSetup()
+                            } else {
+                                context.startActivity(PermissionHelper.accessibilitySettingsIntent())
+                            }
+                        }
                     )
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -448,6 +516,7 @@ private fun PermissionRow(
     description: String,
     granted: Boolean,
     buttonTag: String,
+    actionLabel: String = "Enable",
     onGrant: () -> Unit
 ) {
     Surface(
@@ -486,7 +555,7 @@ private fun PermissionRow(
                     onClick = onGrant,
                     modifier = Modifier.testTag(buttonTag)
                 ) {
-                    Text("Enable")
+                    Text(actionLabel)
                 }
             }
         }

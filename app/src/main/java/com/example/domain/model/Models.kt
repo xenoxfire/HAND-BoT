@@ -153,14 +153,30 @@ data class FloatingBubbleState(
     val isError: Boolean = false,
     val floodWaitSeconds: Int = 0,
     val captureSessionId: Long = 0L,
+    val runSequenceId: Long = 0L,
     val pastedKeysForSession: Set<String> = emptySet(),
     val rollNumberPastedForSession: Boolean = false
+)
+
+@Serializable
+data class ActiveAutoPasteSession(
+    val capturedFields: List<CapturedField> = emptyList(),
+    val activeRollNumber: String = "",
+    val lastSentClipboardText: String = "",
+    val pastedKeysForSession: Set<String> = emptySet(),
+    val rollNumberPastedForSession: Boolean = false,
+    val captureSessionId: Long = 0L,
+    val runSequenceId: Long = 0L,
+    val rollOnlyDisplayMode: Boolean = false,
+    val secondaryButtonName: String = SecondaryBubbleButton.NONE.name
 )
 
 data class PermissionStatus(
     val overlayGranted: Boolean = false,
     val accessibilityEnabled: Boolean = false,
+    val accessibilityConnected: Boolean = false,
     val notificationsGranted: Boolean = true
 ) {
-    val allCoreGranted: Boolean get() = overlayGranted && accessibilityEnabled
+    val accessibilityReady: Boolean get() = accessibilityEnabled && accessibilityConnected
+    val allCoreGranted: Boolean get() = overlayGranted && accessibilityReady
 }

@@ -1,8 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/hand_bot_icon_fg_1798473653915"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- All artwork strictly within the 66dp adaptive icon safe zone (x:21..87, y:21..87) -->
+
+    <!-- Robot antenna stem & glowing tip -->
+    <path
+        android:pathData="M54,28 L54,34"
+        android:strokeColor="#E0E7FF"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M54,24.2 A3.3,3.3 0 1,1 53.99,24.2 Z" />
+
+    <!-- Robot ear nubs -->
+    <path
+        android:fillColor="#C7D2FE"
+        android:pathData="M36,44 C34.3,44 33,45.3 33,47 L33,51 C33,52.7 34.3,54 36,54 L38,54 L38,44 Z" />
+    <path
+        android:fillColor="#C7D2FE"
+        android:pathData="M72,44 C73.7,44 75,45.3 75,47 L75,51 C75,52.7 73.7,54 72,54 L70,54 L70,44 Z" />
+
+    <!-- Robot head (bold rounded rectangle) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M43,34 L65,34 C68.3,34 71,36.7 71,40 L71,56 C71,59.3 68.3,62 65,62 L43,62 C39.7,62 37,59.3 37,56 L37,40 C37,36.7 39.7,34 43,34 Z" />
+
+    <!-- Robot visor screen -->
+    <path
+        android:fillColor="#1E1B4B"
+        android:pathData="M44,41 L64,41 C65.7,41 67,42.3 67,44 L67,52 C67,53.7 65.7,55 64,55 L44,55 C42.3,55 41,53.7 41,52 L41,44 C41,42.3 42.3,41 44,41 Z" />
+
+    <!-- Glowing cyan eyes -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M48.5,45 A3,3 0 1,1 48.49,45 Z" />
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M59.5,45 A3,3 0 1,1 59.49,45 Z" />
+
+    <!-- Friendly smile bar -->
+    <path
+        android:pathData="M50,51.6 C51.8,53.2 56.2,53.2 58,51.6"
+        android:strokeColor="#A5B4FC"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.8" />
+
+    <!-- Stylized cupping hand holding the robot from beneath -->
+    <path
+        android:fillColor="#E0E7FF"
+        android:pathData="M29,63.5 C29,61.6 30.6,60.3 32.4,60.6 L36.8,61.4 C38.5,61.7 40,62.8 41,64.2 L42.5,66.2 L65.5,66.2 L67,64.2 C68,62.8 69.5,61.7 71.2,61.4 L75.6,60.6 C77.4,60.3 79,61.6 79,63.5 C79,69.8 74.2,76.8 65.8,79.6 C61.9,80.9 58.1,81.5 54,81.5 C49.9,81.5 46.1,80.9 42.2,79.6 C33.8,76.8 29,69.8 29,63.5 Z" />
+
+    <!-- Soft palm shadow accent -->
+    <path
+        android:fillColor="#A5B4FC"
+        android:pathData="M41.5,73.5 C45.4,75.4 49.6,76.2 54,76.2 C58.4,76.2 62.6,75.4 66.5,73.5 C64.2,76.7 59.4,78.6 54,78.6 C48.6,78.6 43.8,76.7 41.5,73.5 Z" />
+</vector>

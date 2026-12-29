@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.BubbleChart
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
@@ -96,6 +97,7 @@ fun SettingsScreen(
     onSubmitCode: (String) -> Unit,
     onSubmitPassword: (String) -> Unit,
     onLogout: () -> Unit,
+    onOpenRedmiSetup: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -187,7 +189,24 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Default.Accessibility, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(if (permissions.accessibilityEnabled) "Accessibility Service: Enabled" else "Open Accessibility Settings")
+                        Text(
+                            when {
+                                permissions.accessibilityReady -> "Accessibility: Enabled & Connected"
+                                permissions.accessibilityEnabled -> "Accessibility: Disconnected (Fix)"
+                                else -> "Open Accessibility Settings"
+                            }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onOpenRedmiSetup,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_redmi_setup_button")
+                    ) {
+                        Icon(Icons.Default.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Redmi / MIUI Setup")
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         Spacer(modifier = Modifier.height(8.dp))

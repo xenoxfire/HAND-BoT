@@ -45,6 +45,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
 import com.example.R
+import com.example.core.permissions.PermissionHelper
 import com.example.data.automation.AutomationCoordinator
 import com.example.data.prefs.SettingsDataStore
 import com.example.domain.model.AppSettings
@@ -100,6 +101,9 @@ class FloatingBubbleService : Service() {
     private val bubbleHolders = HashMap<BubbleActionType, BubbleButtonHolder>(6)
     private var secondaryHolder: BubbleButtonHolder? = null
     private var secondaryState: SecondaryBubbleButton = SecondaryBubbleButton.NONE
+    private var accessibilityDotView: View? = null
+    private var accessibilityDotDrawable: GradientDrawable? = null
+    private var accessibilityJob: Job? = null
 
     private lateinit var cancelIconDrawable: BubbleIconDrawable
     private lateinit var confirmIconDrawable: BubbleIconDrawable
@@ -203,6 +207,9 @@ class FloatingBubbleService : Service() {
             coordinator.setBubbleRunning(true)
             observeState()
             observeBubbleSize()
+            observeAccessibilityStatus()
+        } else {
+            updateAccessibilityWarningDot()
         }
 
         return START_STICKY
@@ -225,6 +232,7 @@ class FloatingBubbleService : Service() {
         super.onDestroy()
         stateJob?.cancel()
         sizeJob?.cancel()
+        accessibilityJob?.cancel()
         mainHandler.removeCallbacksAndMessages(null)
         releaseClipboardFocusIfPending()
 
@@ -232,6 +240,7 @@ class FloatingBubbleService : Service() {
         secondaryHolder?.stopSpinner()
         bubbleHolders.clear()
         chipHolders.clear()
+        accessibilityDotView = null
 
         sideRoot?.let { runCatching { windowManager.removeView(it) } }
         columnRoot?.let { runCatching { windowManager.removeView(it) } }
@@ -327,6 +336,35 @@ class FloatingBubbleService : Service() {
                 stopSelf()
             }
         )
+
+        // Live red warning dot on top-right of the ☯ bubble when Accessibility is off or disconnected.
+        bubbleHolders[BubbleActionType.TOTP]?.container?.let { topBubble ->
+            val dotSizePx = computeDotSizePx()
+            val dotBg = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ACCENT_CANCEL)
+                setStroke(dp(1).coerceAtLeast(1), COLOR_BUBBLE_OPAQUE)
+            }
+            accessibilityDotDrawable = dotBg
+            val dot = View(this).apply {
+                background = dotBg
+                elevation = dp(9).toFloat()
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                visibility = if (PermissionHelper.isAccessibilityReady(this@FloatingBubbleService)) {
+                    View.GONE
+                } else {
+                    View.VISIBLE
+                }
+            }
+            accessibilityDotView = dot
+            topBubble.addView(
+                dot,
+                FrameLayout.LayoutParams(dotSizePx, dotSizePx, Gravity.TOP or Gravity.END).apply {
+                    topMargin = dp(1)
+                    marginEnd = dp(1)
+                }
+            )
+        }
 
         addBubbleButton(
             parent = column,
@@ -497,6 +535,29 @@ class FloatingBubbleService : Service() {
         }
     }
 
+    private fun observeAccessibilityStatus() {
+        accessibilityJob?.cancel()
+        accessibilityJob = serviceScope.launch {
+            HandBotAccessibilityService.isConnected.collect {
+                updateAccessibilityWarningDot()
+            }
+        }
+        updateAccessibilityWarningDot()
+    }
+
+    private fun updateAccessibilityWarningDot() {
+        val dot = accessibilityDotView ?: return
+        val ready = PermissionHelper.isAccessibilityReady(this)
+        val desired = if (ready) View.GONE else View.VISIBLE
+        if (dot.visibility != desired) {
+            dot.visibility = desired
+        }
+    }
+
+    private fun computeDotSizePx(): Int {
+        return dpFloat((currentBubbleSizeDp * 0.24f).coerceIn(9f, 14f)).toInt()
+    }
+
     /**
      * Scales bubbles, icons, rings, gaps, and value cards in-place with zero overlay rebuild.
      */
@@ -534,6 +595,17 @@ class FloatingBubbleService : Service() {
             }
             holder.ringView.setStrokeWidthPx((ringStrokePx * 1.35f).coerceAtLeast(dpFloat(1.8f)))
             holder.container.invalidate()
+        }
+
+        accessibilityDotView?.let { dot ->
+            val dotSize = computeDotSizePx()
+            val lp = dot.layoutParams as? FrameLayout.LayoutParams
+            if (lp != null) {
+                lp.width = dotSize
+                lp.height = dotSize
+                dot.layoutParams = lp
+            }
+            accessibilityDotDrawable?.setStroke(dp(1).coerceAtLeast(1), COLOR_BUBBLE_OPAQUE)
         }
 
         statusBadge?.apply {
@@ -875,6 +947,7 @@ class FloatingBubbleService : Service() {
         updateStatusBadge(state)
         updateChipsDiffed(state.chips)
         updateSidePanelVisibilityAndPosition()
+        updateAccessibilityWarningDot()
     }
 
     private fun updateSpinners(realSpinning: BubbleActionType?) {
@@ -1319,7 +1392,7 @@ class FloatingBubbleService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification_handbot)
             .setContentTitle(getString(R.string.notification_title))
             .setContentText(getString(R.string.notification_text))
             .setContentIntent(openIntent)

@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.security.KeystoreCrypto
+import com.example.domain.model.ActiveAutoPasteSession
 import com.example.domain.model.AppSettings
 import com.example.domain.model.BotCommand
 import com.example.domain.model.FieldMapping
@@ -53,6 +54,7 @@ class SettingsDataStore @Inject constructor(
         val BUBBLE_SIZE_DP = intPreferencesKey("bubble_size_dp")
         val ENCRYPTED_CREDENTIALS = stringPreferencesKey("encrypted_telegram_credentials")
         val ENCRYPTED_TDLIB_DB_KEY = stringPreferencesKey("encrypted_tdlib_db_key")
+        val ENCRYPTED_ACTIVE_SESSION = stringPreferencesKey("encrypted_active_auto_paste_session")
     }
 
     val settingsFlow: Flow<AppSettings> = context.handBotDataStore.data.map { prefs ->
@@ -187,6 +189,29 @@ class SettingsDataStore @Inject constructor(
         val clamped = sizeDp.coerceIn(AppSettings.MIN_BUBBLE_SIZE_DP, AppSettings.MAX_BUBBLE_SIZE_DP)
         context.handBotDataStore.edit { prefs ->
             prefs[Keys.BUBBLE_SIZE_DP] = clamped
+        }
+    }
+
+    suspend fun saveActiveSession(session: ActiveAutoPasteSession) {
+        val encoded = json.encodeToString(ActiveAutoPasteSession.serializer(), session)
+        val encrypted = crypto.encrypt(encoded)
+        context.handBotDataStore.edit { prefs ->
+            prefs[Keys.ENCRYPTED_ACTIVE_SESSION] = encrypted
+        }
+    }
+
+    suspend fun loadActiveSession(): ActiveAutoPasteSession? {
+        val encrypted = context.handBotDataStore.data.first()[Keys.ENCRYPTED_ACTIVE_SESSION]
+            ?: return null
+        return runCatching {
+            val raw = crypto.decrypt(encrypted)
+            json.decodeFromString(ActiveAutoPasteSession.serializer(), raw)
+        }.getOrNull()
+    }
+
+    suspend fun clearActiveSession() {
+        context.handBotDataStore.edit { prefs ->
+            prefs.remove(Keys.ENCRYPTED_ACTIVE_SESSION)
         }
     }
 }

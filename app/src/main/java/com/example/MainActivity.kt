@@ -59,6 +59,7 @@ import com.example.R
 import com.example.ui.screens.CommandsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MappingScreen
+import com.example.ui.screens.RedmiSetupScreen
 import com.example.ui.screens.SavedScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.HandBotTheme
@@ -71,6 +72,7 @@ import kotlinx.serialization.Serializable
 @Serializable data object MappingRoute
 @Serializable data object SavedRoute
 @Serializable data object SettingsRoute
+@Serializable data object RedmiSetupRoute
 
 private data class NavDestinationItem(
     val route: Any,
@@ -227,7 +229,8 @@ fun HandBotApp(viewModel: MainViewModel = hiltViewModel()) {
                                 onSubmitPassword = viewModel::submitPassword,
                                 onLogout = viewModel::logoutTelegram,
                                 onCopyChip = { chip -> viewModel.copyText(chip.label, chip.value) },
-                                onNavigateToSettings = { navigateTo(SettingsRoute) }
+                                onNavigateToSettings = { navigateTo(SettingsRoute) },
+                                onOpenRedmiSetup = { navController.navigate(RedmiSetupRoute) { launchSingleTop = true } }
                             )
                         }
 
@@ -298,7 +301,18 @@ fun HandBotApp(viewModel: MainViewModel = hiltViewModel()) {
                                 onSubmitPhone = viewModel::submitPhone,
                                 onSubmitCode = viewModel::submitCode,
                                 onSubmitPassword = viewModel::submitPassword,
-                                onLogout = viewModel::logoutTelegram
+                                onLogout = viewModel::logoutTelegram,
+                                onOpenRedmiSetup = { navController.navigate(RedmiSetupRoute) { launchSingleTop = true } }
+                            )
+                        }
+
+                        composable<RedmiSetupRoute> {
+                            val permissions by viewModel.permissions.collectAsStateWithLifecycle()
+
+                            RedmiSetupScreen(
+                                permissions = permissions,
+                                onBack = { navController.popBackStack() },
+                                onShowMessage = viewModel::showMessage
                             )
                         }
                     }

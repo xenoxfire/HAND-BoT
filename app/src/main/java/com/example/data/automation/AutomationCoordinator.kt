@@ -8,6 +8,7 @@ import com.example.data.prefs.SettingsDataStore
 import com.example.data.telegram.BotReply
 import com.example.data.telegram.TelegramClientManager
 import com.example.data.telegram.TelegramFloodWaitException
+import com.example.domain.model.ActiveAutoPasteSession
 import com.example.domain.model.BubbleActionType
 import com.example.domain.model.BubbleChip
 import com.example.domain.model.CapturedField
@@ -16,6 +17,7 @@ import com.example.domain.model.SecondaryBubbleButton
 import com.example.domain.model.SessionRecordBuffer
 import com.example.domain.model.TotpDisplay
 import com.example.domain.totp.TotpGenerator
+import com.example.service.HandBotAccessibilityService
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -91,10 +93,16 @@ class AutomationCoordinator @Inject constructor(
     @Volatile
     private var activeRollMessageId: Long = 0L
 
+    private var runSequenceCounter: Long = 0L
     private var totpTickerJob: Job? = null
     private var statusClearJob: Job? = null
 
     init {
+        // Restore any unfinished auto-paste session encrypted on disk (no time expiry).
+        scope.launch {
+            restoreEncryptedSession()
+        }
+
         // Consume actions strictly one by one from ONE queue with zero added delay.
         scope.launch {
             for (action in actionChannel) {
@@ -273,6 +281,7 @@ class AutomationCoordinator @Inject constructor(
                 secondaryButton = SecondaryBubbleButton.CONFIRM
             )
         }
+        persistCurrentSessionAsync()
         updateQueueMetrics()
         actionChannel.trySend(QueuedAction.SendClipboard(trimmed))
     }
@@ -308,12 +317,14 @@ class AutomationCoordinator @Inject constructor(
         _state.update { current ->
             current.copy(pastedKeysForSession = current.pastedKeysForSession + mappingKey)
         }
+        persistCurrentSessionAsync()
     }
 
     fun markRollNumberPasted() {
         _state.update { current ->
             current.copy(rollNumberPastedForSession = true)
         }
+        persistCurrentSessionAsync()
     }
 
     fun copyToClipboard(label: String, text: String) {
@@ -403,6 +414,7 @@ class AutomationCoordinator @Inject constructor(
                     rollNumberPastedForSession = if (current.activeRollNumber != roll) false else current.rollNumberPastedForSession
                 )
             }
+            persistCurrentSessionAsync()
             return
         }
 
@@ -415,6 +427,7 @@ class AutomationCoordinator @Inject constructor(
                 chips = buildCapturedChips(merged, totpChips)
             )
         }
+        persistCurrentSessionAsync()
     }
 
     private suspend fun executeAction(action: QueuedAction) {
@@ -438,17 +451,24 @@ class AutomationCoordinator @Inject constructor(
                 activeRollMessageId = 0L
                 val collectedFields = mutableListOf<CapturedField>()
                 val newSessionId = System.currentTimeMillis()
+                val nextRunSeq = synchronized(lock) { ++runSequenceCounter }
+                recordBuffer.clear()
+                HandBotAccessibilityService.resetRunPasteState()
                 _state.update {
                     it.copy(
                         spinningAction = BubbleActionType.RUN_LIST,
                         secondaryButton = SecondaryBubbleButton.CANCEL,
                         chips = it.chips.filter { chip -> chip.isTotp },
                         capturedFields = emptyList(),
+                        activeRollNumber = "",
+                        lastSentClipboardText = "",
                         pastedKeysForSession = emptySet(),
                         rollNumberPastedForSession = false,
-                        captureSessionId = newSessionId
+                        captureSessionId = newSessionId,
+                        runSequenceId = nextRunSeq
                     )
                 }
+                clearEncryptedSessionAsync()
 
                 try {
                     for ((index, command) in commands.withIndex()) {
@@ -483,6 +503,7 @@ class AutomationCoordinator @Inject constructor(
                                 chips = newChips
                             )
                         }
+                        persistCurrentSessionAsync()
                         // Send the next command IMMEDIATELY after the reply — zero delay.
                     }
 
@@ -563,6 +584,7 @@ class AutomationCoordinator @Inject constructor(
                             secondaryButton = SecondaryBubbleButton.CONFIRM
                         )
                     }
+                    persistCurrentSessionAsync()
                     showStatus("Reply received. Ready to confirm ✅", isError = false)
                 } catch (e: CancellationException) {
                     _state.update { it.copy(spinningAction = null) }
@@ -661,17 +683,14 @@ class AutomationCoordinator @Inject constructor(
 
         rollOnlyDisplayMode = true
         activeRollMessageId = 0L
-        val newSessionId = System.currentTimeMillis()
-        // Clear ONLY visible bubble chips & auto-paste working list; keep recordBuffer intact!
+        // Keep capturedFields intact so un-pasted fields keep waiting across pages!
+        // Only hide non-roll chips visually and reset rollNumber paste state for the new lookup.
         _state.update {
             it.copy(
                 spinningAction = actionType,
                 chips = emptyList(),
-                capturedFields = emptyList(),
                 activeRollNumber = "",
-                pastedKeysForSession = emptySet(),
-                rollNumberPastedForSession = false,
-                captureSessionId = newSessionId
+                rollNumberPastedForSession = false
             )
         }
 
@@ -691,17 +710,17 @@ class AutomationCoordinator @Inject constructor(
                     value = roll,
                     isRollNumber = true
                 )
-                // Show ONLY the roll number chip and hide all other text.
+                // Show ONLY the roll number chip while keeping un-pasted fields active for auto-paste.
                 _state.update {
                     it.copy(
                         spinningAction = null,
                         chips = listOf(rollChip),
                         activeRollNumber = roll,
-                        capturedFields = emptyList(),
                         statusMessage = null,
                         isError = false
                     )
                 }
+                persistCurrentSessionAsync()
             } else {
                 _state.update { it.copy(spinningAction = null) }
                 showStatus("No 2–10 digit monospace roll number found.", isError = true)
@@ -722,6 +741,7 @@ class AutomationCoordinator @Inject constructor(
         rollOnlyDisplayMode = false
         activeRollMessageId = 0L
         recordBuffer.clear()
+        HandBotAccessibilityService.resetRunPasteState()
         _state.update {
             it.copy(
                 spinningAction = null,
@@ -735,7 +755,93 @@ class AutomationCoordinator @Inject constructor(
                 captureSessionId = System.currentTimeMillis()
             )
         }
+        clearEncryptedSessionAsync()
         showStatus(statusText, isError = false)
+    }
+
+    private suspend fun restoreEncryptedSession() {
+        val saved = settingsDataStore.loadActiveSession() ?: return
+        if (saved.capturedFields.isEmpty() && saved.activeRollNumber.isBlank()) return
+
+        synchronized(lock) {
+            if (saved.runSequenceId > runSequenceCounter) {
+                runSequenceCounter = saved.runSequenceId
+            }
+        }
+        rollOnlyDisplayMode = saved.rollOnlyDisplayMode
+        if (saved.capturedFields.isNotEmpty()) {
+            recordBuffer.mergeFields(saved.capturedFields)
+        }
+        if (saved.lastSentClipboardText.isNotBlank()) {
+            recordBuffer.updateSentClipboardText(saved.lastSentClipboardText)
+        }
+        if (saved.activeRollNumber.isNotBlank()) {
+            recordBuffer.updateRollNumber(saved.activeRollNumber)
+        }
+
+        val restoredSecondary = runCatching {
+            SecondaryBubbleButton.valueOf(saved.secondaryButtonName)
+        }.getOrDefault(SecondaryBubbleButton.NONE)
+
+        _state.update { current ->
+            // Do not overwrite if a brand new run already started before restore completed.
+            if (current.capturedFields.isNotEmpty() || current.activeRollNumber.isNotBlank() || current.runSequenceId > saved.runSequenceId) {
+                return@update current
+            }
+            val restoredChips = if (saved.rollOnlyDisplayMode && saved.activeRollNumber.isNotBlank()) {
+                listOf(
+                    BubbleChip(
+                        id = "roll_${UUID.randomUUID()}",
+                        label = "Roll",
+                        value = saved.activeRollNumber,
+                        isRollNumber = true
+                    )
+                )
+            } else {
+                buildCapturedChips(saved.capturedFields, current.chips.filter { it.isTotp })
+            }
+            current.copy(
+                capturedFields = saved.capturedFields,
+                activeRollNumber = saved.activeRollNumber,
+                lastSentClipboardText = saved.lastSentClipboardText,
+                pastedKeysForSession = saved.pastedKeysForSession,
+                rollNumberPastedForSession = saved.rollNumberPastedForSession,
+                captureSessionId = saved.captureSessionId,
+                runSequenceId = saved.runSequenceId,
+                secondaryButton = restoredSecondary,
+                chips = restoredChips
+            )
+        }
+    }
+
+    private fun persistCurrentSessionAsync() {
+        val snap = _state.value
+        val session = ActiveAutoPasteSession(
+            capturedFields = snap.capturedFields,
+            activeRollNumber = snap.activeRollNumber,
+            lastSentClipboardText = snap.lastSentClipboardText,
+            pastedKeysForSession = snap.pastedKeysForSession,
+            rollNumberPastedForSession = snap.rollNumberPastedForSession,
+            captureSessionId = snap.captureSessionId,
+            runSequenceId = snap.runSequenceId,
+            rollOnlyDisplayMode = rollOnlyDisplayMode,
+            secondaryButtonName = snap.secondaryButton.name
+        )
+        scope.launch {
+            runCatching {
+                if (session.capturedFields.isEmpty() && session.activeRollNumber.isBlank()) {
+                    settingsDataStore.clearActiveSession()
+                } else {
+                    settingsDataStore.saveActiveSession(session)
+                }
+            }
+        }
+    }
+
+    private fun clearEncryptedSessionAsync() {
+        scope.launch {
+            runCatching { settingsDataStore.clearActiveSession() }
+        }
     }
 
     private fun mergeCapturedFields(

@@ -18,6 +18,7 @@ import com.example.domain.model.SavedRecord
 import com.example.domain.model.TelegramCredentials
 import com.example.domain.model.ThemeMode
 import com.example.service.FloatingBubbleService
+import com.example.service.HandBotAccessibilityService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -88,6 +89,12 @@ class MainViewModel @Inject constructor(
 
     init {
         refreshPermissions()
+        // Keep Accessibility connected/disconnected status live without waiting for ON_RESUME.
+        viewModelScope.launch {
+            HandBotAccessibilityService.isConnected.collect {
+                refreshPermissions()
+            }
+        }
         // Auto-initialize TDLib if encrypted API keys are already saved locally.
         viewModelScope.launch {
             settingsDataStore.credentialsFlow.collect { creds ->
@@ -314,6 +321,10 @@ class MainViewModel @Inject constructor(
             savedRecordRepository.clearAll()
             emitMessage("All saved records cleared")
         }
+    }
+
+    fun showMessage(message: String) {
+        emitMessage(message)
     }
 
     private fun emitMessage(message: String) {
