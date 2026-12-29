@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Hand Bot</string>
+    <string name="accessibility_service_label">Hand Bot Auto-Paste</string>
+    <string name="accessibility_service_description">Watches screen input fields and automatically pastes captured Telegram bot values (such as name, username, password, or roll number) into matching empty fields. Never overwrites your typing and never presses submit buttons.</string>
+    <string name="notification_channel_name">Floating Bubble</string>
+    <string name="notification_channel_description">Keeps the Hand Bot floating bubble active over other apps.</string>
+    <string name="notification_title">Hand Bot is active</string>
+    <string name="notification_text">Tap the floating bubble to send commands or generate a 2FA code.</string>
+    <string name="notification_action_stop">Stop</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_commands">Commands</string>
+    <string name="nav_mapping">Mapping</string>
+    <string name="nav_saved">Saved</string>
+    <string name="nav_settings">Settings</string>
+</resources>

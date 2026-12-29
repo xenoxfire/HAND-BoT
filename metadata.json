@@ -1,0 +1,6 @@
+{
+  "name": "Hand Bot",
+  "description": "Personal Telegram TDLib assistant with floating bubble, TOTP generator, monospace reply parsing, and accessibility auto-paste.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
